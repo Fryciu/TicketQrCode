@@ -1,21 +1,32 @@
+""" 
+Pierwsza apka. Polega ona na robieniu kodów
+które będą ważne żeby zidentyfikować czy osoba która podaje dane robi to tylko raz.
+
+Apka ta robi również mapki z gotowego pliku graficznego. 
+
+
+----------- WAŻNE --------------
+Jak widzisz:
+
+link_do_ankiety = "https://docs.google.com/forms/d/e/1FAIpQLSejv2N_A6uIH3XkTNPhH0jM5XaoVmqx8Q8q06JwIdFZWVoLdQ/viewform?usp=pp_url&" 
+
+To to co jest w cudzysłowiu w tej linijce to link do ankiety. 
+Chociaż tak na dobrą sprawę, powinno się do tego przechodzić od Google Forms, to nie ważne, może to jednak nie aż tak ważne.
+"""
 import numpy as np
 import qrcode
 from PIL import Image, ImageDraw, ImageFont
+from pathlib import Path
 
 #customowy bilet 
-liczba_biletów = 100
+liczba_kodów = 10000
 liczba_liter_w_kodzie = 8
+liczba_biletów = 10 #Można ustawić
 
 #do tworzenia customowych linków
 link_do_ankiety = "https://docs.google.com/forms/d/e/1FAIpQLSejv2N_A6uIH3XkTNPhH0jM5XaoVmqx8Q8q06JwIdFZWVoLdQ/viewform?usp=pp_url&"
 idpytania = "entry.429579277"
 
-#ścieżka zapisu
-adres_zapisania_kodów_qr = "C:\\Users\pagaf\Pulpit\Projekty\Kurozwęki\kod qr\kod_programu\kodyqr"
-
-#ścieżki odczytu
-ścieżka_zdjęcia_kukurydzy = "C:\\Users\pagaf\Pulpit\Projekty\Kurozwęki\kod qr\grafika\ikona_kukurydzy_do_kodu_qr.png"
-ścieżka_biletu_bez_qr = "C:\\Users\pagaf\Pulpit\Projekty\Kurozwęki\kod qr\grafika"
 
 #Nazwy plików
 nazwa_biletu_bez_qr = "mapka_nowa"
@@ -26,6 +37,9 @@ odwrotnie_proporcjonalna_skala_zdjęcia = 3
 pozycja_x_kodu_qr = 860
 pozycja_y_kodu_qr = 1230
 czy_dajemy_obrazek = True
+liczba_pixeli_w_osi_x = 300
+liczba_pixeli_w_osi_y = 300
+
 
 
 #pozycjonowanie kodu
@@ -34,9 +48,20 @@ pozycja_y_kodu_tekstowego = 1630
 
 
 
+#------------------------------------------------------------------------------------------------------------------------------
+current_script_dir = Path(__file__).parent
 
+# Construct the path to the `kodyqr` folder
+adres_zapisania_kodów_qr = current_script_dir / "kodyqr"
+#ścieżka zapisu
 
+#ścieżki odczytu
+ścieżka_zdjęcia_kukurydzy = current_script_dir.parent / "grafika" / "ikona_kukurydzy_do_kodu_qr.png"
+ścieżka_biletu_bez_qr = current_script_dir.parent / "grafika"
 
+if liczba_biletów > liczba_kodów:
+    raise ValueError("Drukujesz więcej biletów niż jest kodów. Powodowałoby to drukowanie biletów, które są nie ważne. Zmień zmienne liczba_biletów " +
+                      "i liczba_kodów, tak aby zmienna \" liczba_biletów \" była mniejsza bądź równa zmiennej \" liczba_kodów\" ")
 
 listaznaków = [chr(i) for i in range(48, 58)]  #generujemy litery i cyfry które nadają się na kod (łacińskie małe i duże i cyfry arabskie)
 for i in range(65, 91):
@@ -44,10 +69,14 @@ for i in range(65, 91):
 for i in range(97, 123):
     listaznaków.append(chr(i))
 
+#Printujemy jakie znaki są użyte i ile kombinacji można nimi ułożyć
 print("Lista znaków: ", listaznaków)
 print("Liczba możliwych kombinacji: ", len(listaznaków)**liczba_liter_w_kodzie)
+print("Prawdopodobieństwo zgadnięcia hasła", liczba_kodów/(len(listaznaków)**liczba_liter_w_kodzie))
+
+
 hasła = []
-for i in range(liczba_biletów):
+for i in range(liczba_kodów):
     word = []
     for j in range(liczba_liter_w_kodzie):
         word.append(listaznaków[np.random.randint(0, len(listaznaków)-1)])
@@ -60,7 +89,7 @@ for i in range(liczba_biletów):
         hasła.append(word)
 #print(hasła)
 
-with open('C:\\Users\pagaf\Pulpit\Projekty\Kurozwęki\kod qr\kod_programu\Kody.txt', 'w') as file: #zapisuje do pliku Kody.txt
+with open((current_script_dir / 'Kody.txt'), 'w') as file: #zapisuje do pliku Kody.txt
     for item in hasła:
         file.write(item + '\n')
 
@@ -70,22 +99,22 @@ def generate_qr_with_center_image(position_x_of_qr,
                                   position_x_of_code, 
                                   position_y_of_code,
                                   image_scale_divider = 4, #NOTE wartości "image_scale_divider" muszą być całkowite
-                                scale_x = 300,
-                                scale_y = 300,
+                                scale_x = liczba_pixeli_w_osi_x,
+                                scale_y = liczba_pixeli_w_osi_y,
                                 qr_dots_color = "black", 
                                 qr_bg_color= "white", 
                                 image_bool = 1): 
-    ścieżka_biletu_bez_qr_w_funkcji = ścieżka_biletu_bez_qr + f"\{nazwa_biletu_bez_qr}"+ ".png"        
+    ścieżka_biletu_bez_qr_w_funkcji = ścieżka_biletu_bez_qr / (f"{nazwa_biletu_bez_qr}"+ ".png")     
     
-    for i in range(len(hasła)):
+    for i in range(liczba_biletów):
         qr = qrcode.QRCode(
-            version=5,  # Larger version to accommodate the center image
-            error_correction=qrcode.constants.ERROR_CORRECT_H,  # High error correction to allow image in the center
+            version=5,  
+            error_correction=qrcode.constants.ERROR_CORRECT_H,  
             box_size=10,
             border=4,
         )
         link = link_do_ankiety + idpytania + "=" + hasła[i] 
-        output_path = adres_zapisania_kodów_qr  + f"\{nazwa_pliku_eksportowanego}" + str(i) + ".png"
+        output_path = adres_zapisania_kodów_qr  / (f"{nazwa_pliku_eksportowanego}" + str(i) + ".png")
 
         qr.add_data(link)
         qr.make(fit=True)
@@ -110,7 +139,6 @@ def generate_qr_with_center_image(position_x_of_qr,
         myFont = ImageFont.load_default(size=32)
         I1 = ImageDraw.Draw(background)
  
-        # Add Text to an image
         I1.text((position_x_of_code, position_y_of_code), hasła[i],font=myFont, fill=(255, 255, 255))
         #I1.text((po,1034), "nice Car",font=myFont, fill=(0, 0, 0))
 
@@ -179,12 +207,13 @@ def generate_qr_sheet(data_list, file_name="qr_codes_sheet.pdf", qr_size=300, ma
     print(f"Plik PDF zapisany jako {file_name}") #nie chciało mi się bawić w ścieżki, bo jest to funkcja jednorazowego użytku przeze mnie, równie dobrze mogę ten plik znaleźć.
 
 #generowanie strony do wydruku
-data = [(link_do_ankiety + idpytania + "=" + hasła[i])  for i in range(1, 21)]  # Lista danych do kodów QR
-generate_qr_sheet(data)
+data = [(link_do_ankiety + idpytania + "=" + hasła[i])  for i in range(1, min(liczba_kodów,20)+1)]  # Lista danych do kodów QR
+generate_qr_sheet(data)  
 
 #qr_art_my_beloved
 bg_color = (94, 119, 85)
 dots_color = (255,215,0)
+
 
 
 generate_qr_with_center_image(position_x_of_qr= pozycja_x_kodu_qr,
@@ -193,6 +222,6 @@ generate_qr_with_center_image(position_x_of_qr= pozycja_x_kodu_qr,
                             position_y_of_code=pozycja_y_kodu_tekstowego,
                             image_bool= czy_dajemy_obrazek,
                             image_scale_divider= odwrotnie_proporcjonalna_skala_zdjęcia)
-
+#
 #generate_qr_with_center_image(position_x_of_qr= 860, position_y_of_qr= 1230,position_x_of_code= pozycja_x_kodu_tekstowego, position_y_of_code=pozycja_y_kodu_tekstowego, image_bool= 0,qr_dots_color = dots_color,qr_bg_color= bg_color)
 

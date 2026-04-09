@@ -1,10 +1,20 @@
-import matplotlib.pyplot as plt
+""" 
+    Apka pomiędzy pierwszą a drugą. Normalnie się z niej nie korzysta,
+    to jest taka apka która ma pokazać działanie drugiej aplikacji.
+    
+    Polega ona na symulowaniu odpowiedzi ludzi do ankiety i robieniu na jej podstawie pliku excel.
+    Plik ten nazywa się "Kuloteria.xlsx"
+    
+"""
+
+
 import openpyxl
 import pandas as pd
-import os
 import numpy as np
 import random
 from datetime import datetime, timedelta
+from pathlib import Path
+
 
 #Nazwy kolumn ---------------------------------------------------------------------------------------------
 nazwa_kolumny_z_adresami_email = "Email"
@@ -26,11 +36,12 @@ nazwa_kolumny_o_adres = "Adres (ulica, kod pocztowy, miejscowość)"
 nazwa_kolumny_o_województwo = "Województwo"
 nazwa_kolumny_o_telefon = "Telefon"
 
-#Nazwa
-ścieżka_arkusza = 'C:/Users/pagaf/OneDrive/Obrazy/Dokumenty/kuloteria.xlsx'
+current_script_dir = Path(__file__).parent
+
+#Nazwa excela z którego będą ściągane dane
+ścieżka_arkusza = current_script_dir / "excele" / 'kuloteria.xlsx'
 
 def random_date(start_date, end_date,numer_iteracji,nazwa_kolumny):
-    """Generate a random date between two dates."""
     delta = end_date - start_date
     random_seconds = random.randint(0, int(delta.total_seconds()))
     df.loc[numer_iteracji, nazwa_kolumny] = start_date + timedelta(seconds=random_seconds)
@@ -40,18 +51,21 @@ excel_workbook = openpyxl.load_workbook(ścieżka_arkusza, data_only=True)
 excel_sheet = excel_workbook.active
 lista_arkusza = []
 
-liczba_osób_do_zasymulowania = 100
+liczba_osób_do_zasymulowania = 1000
 liczba_liter_w_kodzie = 8
 
 for row_index, row in enumerate(excel_sheet.iter_rows(values_only=True), start=1):
     lista_arkusza.append(list(row))
 df = pd.DataFrame(lista_arkusza[1:], columns=lista_arkusza[0])  
+#print(df)
 
-empty_rows = pd.DataFrame([[None] * len(df.columns)] * (liczba_osób_do_zasymulowania-1), columns=df.columns)
+print(df.index)
 
-# Append the empty rows to the original DataFrame
-df_with_empty_rows = pd.concat([df, empty_rows], ignore_index=True)
-df = df_with_empty_rows
+if len(df.index) < liczba_osób_do_zasymulowania:
+    empty_rows = pd.DataFrame([[None] * len(df.columns)] * (liczba_osób_do_zasymulowania-1), columns=df.columns)
+    # Żeby nie było błędu że wyjechaliśmy poza df to dodajemy puste pola
+    df_with_empty_rows = pd.concat([df, empty_rows], ignore_index=True)
+    df = df_with_empty_rows
 print(df)
 
 def symulacja_tekstu(numer_iteracji, nazwy_kolumn):
@@ -79,9 +93,13 @@ def symulacja_hasła(numer_iteracji, prawdopodobieństwo_dobrego_hasła):
     else: 
         symulacja_tekstu(numer_iteracji=numer_iteracji, nazwy_kolumn=[nazwa_tekstu_o_hasło_z_krzyzówki])
 
-def symulacja_ocen_atrakcji(numer_iteracji, nazwy_kolumn):
+def symulacja_ocen_atrakcji(numer_iteracji, nazwy_kolumn, rozkład = "Gaussa"):
     for nazwa_kolumny in nazwy_kolumn:
-        losowa_liczba = np.random.randint(1,12)
+        
+        if rozkład == "płaski":
+            losowa_liczba = np.random.randint(1,12)
+        if rozkład == "Gaussa":
+            losowa_liczba = round(np.clip(np.random.normal(loc=5, scale=2), 1, 11))
         if losowa_liczba == 11:
             df.loc[numer_iteracji, nazwa_kolumny] = "Nie korzystałem"
         elif losowa_liczba in range(1,11):
@@ -99,7 +117,7 @@ def symulacja_niestandardowych_ankiet(numer_iteracji, listy_odpowiedzi, nazwy_ko
         df.loc[numer_iteracji, nazwa_kolumny] = lista_odpowiedzi[losowa_liczba]
 
 def symulacja_id(numer_iteracji, prawdopodobieństwo_dobrego_id):
-    with open('C:\\Users\pagaf\Pulpit\Projekty\Kurozwęki\kod qr\kod_programu\Kody.txt', 'r') as file:
+    with open((current_script_dir / 'Kody.txt'), 'r') as file:
         lista_kodów = [line.strip() for line in file]
     array = [0,1]
     weights = [1-prawdopodobieństwo_dobrego_id, prawdopodobieństwo_dobrego_id]
@@ -133,6 +151,3 @@ for i in range(liczba_osób_do_zasymulowania):
     symulacja_id(numer_iteracji=i, prawdopodobieństwo_dobrego_id= 0.9)
 
 df.to_excel(ścieżka_arkusza,index=False)
-
-#print(word)
-#print(hasła)

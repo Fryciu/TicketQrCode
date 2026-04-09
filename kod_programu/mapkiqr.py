@@ -1,7 +1,27 @@
+"""
+
+Druga apka która po zakończeniu sezonu (bądź przy loterii) 
+ma za zadanie przeanalizować zawartość wypełnionych kuponów.
+
+---- 1.Modyfikafcja bazy danych ----- 
+1.1. Eliminuje powtarzające się ID i maile wybierając ostatni los.
+1.2. Sprawdza czy ID jest takie jak w pliku kody.txt, oraz czy hasło się zgadza
+
+---- 2. Wizualizacja bazy danych -----
+2.1 Sprawdzanie średniej oceny i tworzenie histogramu poszczególnych atrakcji.
+2.2 Sprawdzanie częstotliwości przyjeżdżania (jak stałych klientów mamy)
+2.3 Wizualizacja zależności między liczbą wypełnionych mapek a zadowoleniem klienta z obsługi
+
+"""
+
+
 import matplotlib.pyplot as plt
 import openpyxl
 import pandas as pd
 import os
+from pathlib import Path
+from scipy.stats import pearsonr
+import numpy as np
 
 #Nazwy kolumn ---------------------------------------------------------------------------------------------
 nazwa_kolumny_z_adresami_email = "Email"
@@ -17,12 +37,16 @@ nazwa_kolumny_o_polecenie_miejsca = "Czy poleciłbyś Kurozwęki jako atrakcję 
 date_column_name = "Sygnatura czasowa" 
 hasło_z_krzyżówki = "konie Arabskie"
 nazwa_kolumny_o_regularne_przyjeżdżanie = "Który raz odwiedzasz Kurozwęki?" 
+tekst_tak = "Tak"
+tekst_nie = "Nie"
+tekst_nie_wiem = "Nie wiem"
 
-#Nazwa
-ścieżka_arkusza = 'C:/Users/pagaf/OneDrive/Obrazy/Dokumenty/kuloteria.xlsx'
-ścieżka_zapisywania_wykresu = "C:\\Users\pagaf\Pulpit\Projekty\Kurozwęki\kod qr\kod_programu\Wykresy"   
-ścieżka_zapisywania_zwycięzców = "zwycięzcy_2024.xlsx" 
-Ścieżka_pliku_z_klientami_na_przestrzeni_lat = "C:\\Users\pagaf\klienci_na_przestrzeni_lat.xlsx"  # Replace with your file path
+#Nazwa ścieżek
+current_script_dir = Path(__file__).parent
+ścieżka_arkusza = current_script_dir / "excele" / 'kuloteria.xlsx'
+ścieżka_zapisywania_wykresu = current_script_dir / "Wykresy"
+ścieżka_zapisywania_zwycięzców = current_script_dir / "excele" / "zwycięzcy_2024.xlsx" 
+Ścieżka_pliku_z_klientami_na_przestrzeni_lat = current_script_dir / "excele" /"klienci_na_przestrzeni_lat.xlsx" 
 
 liczba_zwycięzców = 3
 Liczba_przecinków = 120
@@ -33,7 +57,7 @@ excel_workbook = openpyxl.load_workbook(ścieżka_arkusza, data_only=True)
 excel_sheet = excel_workbook.active
 lista_arkusza = []
 
-with open('C:\\Users\pagaf\Pulpit\Projekty\Kurozwęki\kod qr\kod_programu\Kody.txt', 'r') as file:
+with open((current_script_dir / 'Kody.txt'), 'r') as file:
     lista_kodów = [line.strip() for line in file]
 
 for row_index, row in enumerate(excel_sheet.iter_rows(values_only=True), start=1):
@@ -122,50 +146,61 @@ id_checker()
 df = df[~(df[nazwa_kolumny_z_ID_recenzenta] == "false")] # a tu wszystkie false usuwamy
 #print(df)
 
-def diagram_atraction_maker(Nazwa_atrakcji,Nazwa_zapytania_o_kolumnę,save_path=ścieżka_zapisywania_wykresu, filename = None,show = 0, save = 1):
-    if filename == None:
+
+#----------------------------------------------------------------------------------------------------------------------------------------------------------------
+#Funkcje do robienia wykresów w których ważne są same oceny, a nie daty
+
+
+def diagram_of_rate_of_atractions_maker(Nazwa_atrakcji,
+                                        Nazwa_zapytania_o_kolumnę,
+                                        save_path=ścieżka_zapisywania_wykresu,
+                                        filename=None,
+                                        show=0,
+                                        save=1):
+    if filename is None:
         filename = f"{Nazwa_atrakcji}"
     
     column_name = Nazwa_zapytania_o_kolumnę
 
-    df[column_name] = df[column_name].replace(nazwa_tekstu_o_nie_korzystaniu_z_atrakcji, 11) #tutaj zamienia niekorzystanie z atrakcji na liczbę 11
-    df[column_name] = pd.to_numeric(df[column_name], errors='coerce')  #żeby na pewno była to liczba
+    # To zamienia "Nie wiem" na liczbę 11 żeby mogła być na histogramie
+    df[column_name] = df[column_name].replace(nazwa_tekstu_o_nie_korzystaniu_z_atrakcji, 11)
+    df[column_name] = pd.to_numeric(df[column_name], errors='coerce')
 
-    
     counts = df[column_name].value_counts(sort=False)
 
-    print(counts)
-    all_categories = list(range(1, 12)) #tworzy listę od 0 do 11, gdzie 11 to opcja "nie korzystałem"
-    counts = counts.reindex(all_categories, fill_value=0) #tak jakby ustawia liczby konkretnych ocen pod konkretne oceny
-    print(counts)
-    
-       
+    #Liczenie ile razy występuje liczba z listy "all_categories"
+    all_categories = list(range(1, 12))
+    counts = counts.reindex(all_categories, fill_value=0)
+
+    # Nie branie 11 do średniej
     filtered_df = df[df[column_name] != 11]
     average = filtered_df[column_name].mean()
-    used_count = len(filtered_df)  
-   
-    print(used_count)
-    plt.figure(figsize=(16, 9)) 
+    used_count = len(filtered_df)
+
+    plt.figure(figsize=(16, 9))
+    
+    # Tekst który mówi o tym ile osób skorzystało z danej atrakcji
     plt.text(
-        7, 1.063*max(counts.values),  
+        7, 1.063 * max(counts.values),
         f"Liczba ocen (bez \"{nazwa_tekstu_o_nie_korzystaniu_z_atrakcji}\"): {used_count}",
         fontsize=12, color='black'
     )
-    vote_counts = df[Nazwa_zapytania_o_kolumnę].value_counts()
-    
-    #print(vote_counts[str(2+1)])  
-    for i in range(1,12):
-        plt.text(
-            x=i,  
-            y=vote_counts[i] + 0.15,
-            s=f"{vote_counts[i]}",
-            ha="center",
-            fontsize=12,
-            color="black",
-            fontweight="bold"
-        )
 
+    vote_counts = df[column_name].value_counts()
 
+    # To odpowiada za te liczby nad kolumnami
+    for i in range(1, 12):
+        value = vote_counts.get(i, 0)  # Jeśli nie istnieje element w vote_counts to wtedy żeby przypisało mu wartość 0
+        if value > 0: 
+            plt.text(
+                x=i,
+                y=value + 0.15,
+                s=f"{value}",
+                ha="center",
+                fontsize=12,
+                color="black",
+                fontweight="bold"
+            )
 
     plt.bar(counts.index, counts.values, color='skyblue', edgecolor='black')
     plt.title(Nazwa_atrakcji)
@@ -173,12 +208,13 @@ def diagram_atraction_maker(Nazwa_atrakcji,Nazwa_zapytania_o_kolumnę,save_path=
     plt.ylabel("Liczba ocen")
     plt.xticks(ticks=counts.index, labels=[str(i) for i in range(1, 11)] + [nazwa_tekstu_o_nie_korzystaniu_z_atrakcji])
     plt.grid(axis='y', linestyle='--', alpha=0.7)
-    
+
+    # Add vertical line for the average
     if not pd.isna(average):
         plt.axvline(x=average, color='red', linestyle='--', linewidth=1.5, label=f"Średnia = {average:.2f}")
         plt.legend()
- 
 
+    # Save or show the plot
     if show:
         plt.show()
     if save:
@@ -187,8 +223,11 @@ def diagram_atraction_maker(Nazwa_atrakcji,Nazwa_zapytania_o_kolumnę,save_path=
         full_path = os.path.join(save_path, filename)
         plt.savefig(full_path, dpi=120)
         print(f"Wykres zapisany w: {full_path}")
+
+    df[column_name] = df[column_name].replace(11,nazwa_tekstu_o_nie_korzystaniu_z_atrakcji)
+
     
-def diagram_yes_no_percentage( 
+def diagram__of_rates_of_yes_or_no_percentage( 
     title="Polecenie Miejsca", 
     save_path=ścieżka_zapisywania_wykresu,  
     filename=None, 
@@ -196,9 +235,6 @@ def diagram_yes_no_percentage(
     save=1
 ):
 
-    tekst_tak = "Tak"
-    tekst_nie = "Nie"
-    tekst_nie_wiem = "Nie wiem"
     kolor_tak = "green"
     kolor_nie = "red"
     kolor_nie_wiem = "gray"    
@@ -224,7 +260,7 @@ def diagram_yes_no_percentage(
 
     
     plt.figure(figsize=(10, 6))
-    bars = plt.bar(vote_counts.index, vote_counts.values, color=[kolor_tak,kolor_nie,kolor_nie_wiem], edgecolor="black")
+    plt.bar(vote_counts.index, vote_counts.values, color=[kolor_tak,kolor_nie,kolor_nie_wiem], edgecolor="black")
     
     def tekst_function(tekst,kolor,index,procent):
         plt.text(
@@ -332,10 +368,8 @@ def how_often_do_you_come_graph(
     plt.ylabel("Ilość")
     plt.grid(axis="y", linestyle="--", alpha=0.7)
 
-    
     if show:
         plt.show()
-
     
     if save:
         if filename is None:
@@ -345,29 +379,162 @@ def how_often_do_you_come_graph(
         plt.savefig(full_path, dpi=120)
         print(f"Wykres zapisany w: {full_path}")
 
-    
 
-
-diagram_atraction_maker(Nazwa_atrakcji = "Labirynt kukurydzy",
+diagram_of_rate_of_atractions_maker(Nazwa_atrakcji = "Labirynt kukurydzy",
                         Nazwa_zapytania_o_kolumnę = nazwa_kolumny_z_pytaniem_o_labirynt_kukurydziany)
 
-diagram_atraction_maker(Nazwa_atrakcji = "Labirynt bukowy",
+diagram_of_rate_of_atractions_maker(Nazwa_atrakcji = "Labirynt bukowy",
                         Nazwa_zapytania_o_kolumnę = nazwa_kolumny_z_pytaniem_o_labirynt_bukowy)
 
-diagram_atraction_maker(Nazwa_atrakcji = "Pałac",
+diagram_of_rate_of_atractions_maker(Nazwa_atrakcji = "Pałac",
                         Nazwa_zapytania_o_kolumnę = nazwa_kolumny_z_pytaniem_o_palac)
 
-diagram_atraction_maker(Nazwa_atrakcji = "Safari bizon",
+diagram_of_rate_of_atractions_maker(Nazwa_atrakcji = "Safari bizon",
                         Nazwa_zapytania_o_kolumnę = nazwa_kolumny_z_pytaniem_o_safari)
 
-diagram_atraction_maker(Nazwa_atrakcji = "Muzeum Cztery rodziny",
+diagram_of_rate_of_atractions_maker(Nazwa_atrakcji = "Muzeum Cztery rodziny",
                         Nazwa_zapytania_o_kolumnę = nazwa_kolumny_z_pytaniem_o_muzeum)
-diagram_yes_no_percentage()
+diagram__of_rates_of_yes_or_no_percentage()
 how_often_do_you_come_graph()
-#TODO Jeśli będzie taka potrzeba to można też zrobić żeby program ten robił jakieś zależności średnich ocen od temperatury na dworze
+
+#-----------------------------------------------------------------------------------------------------------------------------------------------------------
+
+def analyze_and_plot(attraction_column,
+                    tytul="labirynt bukowy",
+                    color="blue",
+                    save_path=ścieżka_zapisywania_wykresu,  
+                    filename=None,
+                    show=0, 
+                    save=1,
+                    polyfitt=True,
+                    degree_of_polynomial=3,
+                    corefficient=True,
+                    error_bar=True,
+                    usuwanie_podejrzanych_punktów=True,
+                    liczba_odchyleń = 1,
+                    show_eq = False,
+                    df = df):
+    df[attraction_column] = df[attraction_column].replace(nazwa_tekstu_o_nie_korzystaniu_z_atrakcji,11)
+    # Upewnij się że w kolumnie "sygnatura czasowa" na pewno jest wartość czasu
+    df[date_column_name] = pd.to_datetime(df[date_column_name])
+    # Różnica jest taka, że tu jest tylko data bez godziny wysłania
+    df['Date'] = df[date_column_name].dt.date
+    
+    # Liczba osób dla tej samej daty
+    attendance_counts = df['Date'].value_counts()
+
+    # 
+    df['People on Date'] = df['Date'].map(attendance_counts)
+
+    print(df["People on Date"])
+
+    if attraction_column == nazwa_kolumny_o_polecenie_miejsca:
+        mapping = {tekst_tak: 1, tekst_nie_wiem: 0.5, tekst_nie: 0}
+        df['punkty'] = df[attraction_column].map(mapping)
+        grouped = df.groupby('People on Date')['punkty'].mean()
+        error = liczba_odchyleń*df.groupby('People on Date')['punkty'].std() 
+        
+    else:
+        filtered_df = df[df[attraction_column] != 11]
+        grouped = filtered_df.groupby('People on Date')[attraction_column].mean()
+        error = liczba_odchyleń*filtered_df.groupby('People on Date')[attraction_column].std()  
+
+    # Błąd standardowy
+    error /= np.sqrt(attendance_counts[grouped.index].values)
+
+    # Linia trendu
+    if polyfitt:
+        coeffs = np.polyfit(grouped.index, grouped.values, degree_of_polynomial)
+        poly = np.poly1d(coeffs)
+        y_pred = poly(grouped.index)
+        # Usuwanie podejrzanych punktów jeśli tak chcemy
+        if usuwanie_podejrzanych_punktów:
+            mask = np.abs(grouped.values - y_pred) <= error
+            grouped = grouped[mask]
+            error = error[mask]
+            y_pred = y_pred[mask]
 
 
+            coeffs = np.polyfit(grouped.index, grouped.values, degree_of_polynomial)
+            poly = np.poly1d(coeffs)
+            y_pred = poly(grouped.index)
 
+        # R^2
+        ss_total = np.sum((grouped.values - np.mean(grouped.values)) ** 2)
+        ss_residual = np.sum((grouped.values - y_pred) ** 2)
+        r2 = 1 - (ss_residual / ss_total)
+
+        
+    plt.close("all")
+    plt.figure(figsize=(10, 6))
+
+    # słupki błędu
+    if error_bar:
+        plt.errorbar(grouped.index, grouped.values, yerr=error, fmt='o', 
+                     color=color, capsize=5, label=f'{attraction_column} (średnia z błędem)')
+    else:
+        plt.scatter(grouped.index, grouped.values, color=color, label=attraction_column)
+    
+    plt.title(f'Punkty zależności oceny atrakcji {tytul} od liczby osób w ciągu jednego dnia')
+    plt.xlabel('Liczba ludzi w ciągu jednego dnia')
+    plt.ylabel('Średnia ocena przypadająca na daną liczbę osób w ciągu dnia')
+    plt.grid(True, linestyle='--', alpha=0.7)
+    plt.xticks(range(min(attendance_counts), max(attendance_counts) + 1, 
+                     (max(attendance_counts) - min(attendance_counts) + 11) // 20))
+    plt.tight_layout()
+
+    # Add polynomial fitting
+    if polyfitt:
+        if show_eq:
+            equation_parts = [f"{coeff:.3f}x^{i}" for i, coeff in enumerate(reversed(coeffs))]
+            equation_text = " + ".join(equation_parts).replace("+ -", "- ") # To jest do pisania równania, ale brzydko to wyglądało, a analiza raczej tam ma być taka jakościowa
+            equation_text = f"y = {equation_text}"
+
+
+            plt.plot(sorted(grouped.index), 
+                     poly(sorted(grouped.index)), 
+                     linestyle="--",
+                     label=f'Dopasowanie wielomianu: {equation_text} (stopień={degree_of_polynomial}) z $R^2$={r2:.4f}', 
+                    color='red')
+        else:
+            plt.plot(sorted(grouped.index), 
+                     poly(sorted(grouped.index)), 
+                     linestyle="--",
+                     label=f'Dopasowanie wielomianu (stopień={degree_of_polynomial}) z $R^2$={r2:.4f}', 
+                    color='red')
+
+
+    # Ze współczynnika korelacji też nie korzystałem
+    if corefficient:
+        correlation_coefficient, p_value = pearsonr(grouped.index, grouped.values)
+        print("Correlation Coefficient:", correlation_coefficient)
+        
+    plt.legend()
+
+    if show:
+        plt.show()
+
+    if save:
+        if filename is None:
+            filename = f"{tytul.replace(' ', '_')}_w_zależności_od_liczby_osób.png"
+        
+        full_path = os.path.join(save_path, filename)
+        plt.savefig(full_path, dpi=120)
+        print(f"Wykres zapisany w: {full_path}")
+
+    df = df.loc[:, ~df.columns.str.contains("^Unnamed")]
+    df.drop(columns= ['Date', 'People on Date', 'punkty'], errors='ignore', inplace=True)
+    df[attraction_column] = df[attraction_column].replace(11,nazwa_tekstu_o_nie_korzystaniu_z_atrakcji)
+
+analyze_and_plot(attraction_column=nazwa_kolumny_z_pytaniem_o_labirynt_bukowy,tytul="labirynt bukowy", color="green",corefficient=False)
+analyze_and_plot(attraction_column=nazwa_kolumny_z_pytaniem_o_labirynt_kukurydziany,tytul="labirynt kukurydziany", color="gold",corefficient=False)
+analyze_and_plot(attraction_column=nazwa_kolumny_z_pytaniem_o_palac,tytul="Pałac", color="deeppink",corefficient=False)
+analyze_and_plot(attraction_column=nazwa_kolumny_z_pytaniem_o_safari,tytul="Safari", color="brown",corefficient=False)
+analyze_and_plot(attraction_column=nazwa_kolumny_z_pytaniem_o_muzeum,tytul="Muzeum", color="red",corefficient=False)
+analyze_and_plot(attraction_column=nazwa_kolumny_o_polecenie_miejsca,tytul="Polecenie miejsca", color="red",corefficient=False)
+
+
+#-----------------------------------------------------------------------------------------------------------------------------------------------------------
 #Tu są losowani i zapisywani zwycięzcy
 lista_zwycięzców = []
 liczba_zwycięzców = min(liczba_zwycięzców, len(df))
